@@ -6,8 +6,8 @@ create extension if not exists "uuid-ossp";
 
 -- Enum types
 create type user_role as enum ('candidate', 'employer', 'admin');
-create type application_status as enum ('pending', 'screening', 'interviewed', 'shortlisted', 'rejected', 'hired');
-create type interview_status as enum ('scheduled', 'in_progress', 'completed', 'cancelled');
+create type application_status as enum ('pending', 'screening', 'interview', 'shortlisted', 'offered', 'rejected', 'hired');
+create type interview_status as enum ('pending', 'in_progress', 'completed', 'cancelled');
 create type job_status as enum ('draft', 'active', 'paused', 'closed');
 
 -- Profiles (linked to auth.users)
@@ -49,6 +49,7 @@ create table jobs (
   requirements text[] default '{}',
   skills text[] default '{}',
   location text,
+  salary_range text,
   salary_min integer,
   salary_max integer,
   job_type text not null default 'full-time',
@@ -98,13 +99,15 @@ create table interviews (
   application_id uuid references applications(id) on delete cascade not null,
   job_id uuid references jobs(id) on delete cascade not null,
   candidate_id uuid references profiles(id) on delete cascade not null,
-  status interview_status default 'scheduled',
+  status interview_status default 'pending',
   started_at timestamptz,
   completed_at timestamptz,
   duration_seconds integer,
   questions jsonb default '[]',
   responses jsonb default '[]',
   ai_evaluation jsonb,
+  score integer,
+  feedback text,
   overall_score integer,
   strengths text[] default '{}',
   weaknesses text[] default '{}',
