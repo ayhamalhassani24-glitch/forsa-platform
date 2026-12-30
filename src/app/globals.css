@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-navy: #0f172a;
+  --color-navy-light: #1e293b;
+  --color-blue-forsa: #1d4ed8;
+  --color-teal-forsa: #0d9488;
+  --color-green-forsa: #16a34a;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", var(--font-sans), system-ui, sans-serif;
+}
