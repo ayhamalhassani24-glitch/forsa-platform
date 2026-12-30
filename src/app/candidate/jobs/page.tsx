@@ -55,7 +55,7 @@ export default function JobsPage() {
     const { data } = (await supabase
       .from("jobs")
       .select("*, company:companies(name, logo_url, industry)")
-      .eq("status", "open")
+      .eq("status", "active")
       .order("created_at", { ascending: false })) as { data: Job[] | null };
 
     setJobs(data || []);

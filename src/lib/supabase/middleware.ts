@@ -43,54 +43,34 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && (path === "/auth/login" || path === "/auth/register")) {
+  if (user) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
       .single();
 
-    const role = profile?.role || "candidate";
-    const dashboardPath =
-      role === "admin"
-        ? "/admin"
-        : role === "employer"
-          ? "/employer"
-          : "/candidate";
-    const url = request.nextUrl.clone();
-    url.pathname = dashboardPath;
-    return NextResponse.redirect(url);
-  }
+    const role = (profile as { role: string } | null)?.role || "candidate";
 
-  if (user && path.startsWith("/admin")) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-    if (profile?.role !== "admin") {
+    if (path === "/auth/login" || path === "/auth/register") {
+      const dashboardPath =
+        role === "admin"
+          ? "/admin"
+          : role === "employer"
+            ? "/employer"
+            : "/candidate";
+      const url = request.nextUrl.clone();
+      url.pathname = dashboardPath;
+      return NextResponse.redirect(url);
+    }
+
+    if (path.startsWith("/admin") && role !== "admin") {
       return NextResponse.redirect(new URL("/", request.url));
     }
-  }
-
-  if (user && path.startsWith("/employer")) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-    if (profile?.role !== "employer") {
+    if (path.startsWith("/employer") && role !== "employer") {
       return NextResponse.redirect(new URL("/", request.url));
     }
-  }
-
-  if (user && path.startsWith("/candidate")) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-    if (profile?.role !== "candidate") {
+    if (path.startsWith("/candidate") && role !== "candidate") {
       return NextResponse.redirect(new URL("/", request.url));
     }
   }

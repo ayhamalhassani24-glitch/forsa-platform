@@ -43,7 +43,7 @@ const jobTypes = [
 ];
 
 const statusColors: Record<string, "success" | "warning" | "danger" | "default"> = {
-  open: "success",
+  active: "success",
   closed: "danger",
   paused: "warning",
   draft: "default",
@@ -165,7 +165,7 @@ export default function EmployerJobsPage() {
           location: form.location || null,
           salary_range: form.salary_range || null,
           job_type: form.job_type,
-          status: "open",
+          status: "active",
         });
         if (error) throw error;
         toast.success("Job posted!");
@@ -181,7 +181,7 @@ export default function EmployerJobsPage() {
   }
 
   async function toggleStatus(job: Job) {
-    const newStatus = job.status === "open" ? "paused" : "open";
+    const newStatus = job.status === "active" ? "paused" : "active";
     await (supabase.from("jobs") as any).update({ status: newStatus }).eq("id", job.id);
     loadData();
   }
@@ -352,7 +352,7 @@ export default function EmployerJobsPage() {
                       size="sm"
                       onClick={() => toggleStatus(job)}
                     >
-                      {job.status === "open" ? "Pause" : "Open"}
+                      {job.status === "active" ? "Pause" : "Activate"}
                     </Button>
                     <Button
                       variant="ghost"

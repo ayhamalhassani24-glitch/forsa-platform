@@ -1,21 +1,160 @@
 @import "tailwindcss";
 
 @theme inline {
+  /* Brand colors */
   --color-navy: #0f172a;
   --color-navy-light: #1e293b;
-  --color-blue-forsa: #1d4ed8;
+  --color-navy-50: #f8fafc;
+  --color-navy-100: #f1f5f9;
+  --color-navy-200: #e2e8f0;
+  --color-navy-300: #cbd5e1;
+  --color-navy-400: #94a3b8;
+  --color-navy-500: #64748b;
+  --color-navy-600: #475569;
+  --color-navy-700: #334155;
+  --color-navy-800: #1e293b;
+  --color-navy-900: #0f172a;
+  --color-navy-950: #020617;
+
+  --color-blue-forsa: #2563eb;
+  --color-blue-forsa-50: #eff6ff;
+  --color-blue-forsa-100: #dbeafe;
+  --color-blue-forsa-200: #bfdbfe;
+  --color-blue-forsa-300: #93c5fd;
+  --color-blue-forsa-400: #60a5fa;
+  --color-blue-forsa-500: #3b82f6;
+  --color-blue-forsa-600: #2563eb;
+  --color-blue-forsa-700: #1d4ed8;
+  --color-blue-forsa-800: #1e40af;
+
   --color-teal-forsa: #0d9488;
+  --color-teal-forsa-50: #f0fdfa;
+  --color-teal-forsa-100: #ccfbf1;
+  --color-teal-forsa-500: #14b8a6;
+  --color-teal-forsa-600: #0d9488;
+  --color-teal-forsa-700: #0f766e;
+
   --color-green-forsa: #16a34a;
+  --color-green-forsa-50: #f0fdf4;
+  --color-green-forsa-100: #dcfce7;
+  --color-green-forsa-500: #22c55e;
+  --color-green-forsa-600: #16a34a;
+
+  /* Typography */
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-arabic: "IBM Plex Sans Arabic", var(--font-geist-sans), system-ui, sans-serif;
+
+  /* Animations */
+  --animate-fade-in: fade-in 0.5s ease-out;
+  --animate-fade-up: fade-up 0.5s ease-out;
+  --animate-slide-in: slide-in 0.3s ease-out;
+  --animate-scale-in: scale-in 0.2s ease-out;
+  --animate-shimmer: shimmer 2s infinite linear;
 }
 
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Base styles */
 body {
   font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color: #0f172a;
+  background: #ffffff;
 }
 
+/* RTL Arabic support */
 [dir="rtl"] {
-  font-family: "IBM Plex Sans Arabic", var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-arabic);
+}
+
+[dir="rtl"] .rtl\:space-x-reverse > :not(:last-child) {
+  margin-right: 0;
+  margin-left: var(--spacing);
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Selection color */
+::selection {
+  background-color: #bfdbfe;
+  color: #1e3a5f;
+}
+
+/* Focus ring */
+*:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Premium glass effect */
+.glass {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Premium card hover */
+.card-hover {
+  transition: all 0.2s ease;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -5px rgba(0, 0, 0, 0.04);
 }
