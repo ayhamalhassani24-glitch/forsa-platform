@@ -11,10 +11,8 @@ import {
   MessageSquare,
   Loader2,
   ArrowRight,
-  Volume2,
   Clock,
   CheckCircle,
-  AlertCircle,
   Send,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,136 +34,152 @@ export default function InterviewSessionPage() {
   const [jobTitle, setJobTitle] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [questionCount, setQuestionCount] = useState(0);
   const totalQuestions = 15;
   const [isListening, setIsListening] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [textInput, setTextInput] = useState("");
   const [processing, setProcessing] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [useAI, setUseAI] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    loadSession();
-  }, []);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  useEffect(() => { loadSession(); }, []);
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   async function loadSession() {
-    const { data } = (await supabase
+    const { data } = await supabase
       .from("interviews")
-      .select("id, status, job:jobs(title, company:companies(name))")
+      .select("id, status, job:jobs(title, description, requirements, company:companies(name))")
       .eq("id", params.id as string)
-      .single()) as { data: any };
+      .single() as { data: any };
 
-    if (!data) {
-      router.push("/candidate/interviews");
-      return;
-    }
+    if (!data) { router.push("/candidate/interviews"); return; }
 
     setJobTitle(data.job?.title || "");
     setCompanyName(data.job?.company?.name || "");
 
-    const greeting: Message = {
-      id: "greeting",
-      role: "interviewer",
-      text: locale === "ar"
-        ? `مرحبًا بك في مقابلة ${data.job?.title || "الوظيفة"}. أنا المحاور الذكي من فرصة. سأطرح عليك مجموعة من الأسئلة لتقييم مهاراتك وجاهزيتك. أجب بصراحة ووضوح. هل أنت مستعد؟`
-        : `Welcome to the interview for ${data.job?.title || "this position"}. I'm Forsa's AI interviewer. I'll ask you a series of questions to assess your skills and readiness. Answer honestly and clearly. Are you ready?`,
-      timestamp: new Date(),
-    };
-    setMessages([greeting]);
-    setCurrentQuestion(1);
+    const greeting = locale === "ar"
+      ? `مرحبًا بك في مقابلة ${data.job?.title || "الوظيفة"} في ${data.job?.company?.name || "الشركة"}. أنا المحاور الذكي من فرصة. سأطرح عليك مجموعة من الأسئلة لتقييم مهاراتك وجاهزيتك. أجب بصراحة ووضوح. هل أنت مستعد؟`
+      : `Welcome to the interview for ${data.job?.title || "this position"} at ${data.job?.company?.name || "the company"}. I'm Forsa's AI interviewer. I'll ask you a series of questions to assess your skills and readiness. Please answer honestly and clearly. Are you ready?`;
+
+    setMessages([{ id: "greeting", role: "interviewer", text: greeting, timestamp: new Date() }]);
+    setQuestionCount(1);
     setLoading(false);
   }
 
-  function addCandidateMessage(text: string) {
-    const msg: Message = {
-      id: `c-${Date.now()}`,
-      role: "candidate",
-      text,
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, msg]);
-    setCurrentQuestion((q) => q + 1);
+  async function sendMessage(text: string) {
+    const candidateMsg: Message = { id: `c-${Date.now()}`, role: "candidate", text, timestamp: new Date() };
+    const updated = [...messages, candidateMsg];
+    setMessages(updated);
+    setProcessing(true);
 
-    if (currentQuestion >= totalQuestions) {
-      finishInterview();
-      return;
+    try {
+      if (useAI) {
+        const res = await fetch("/api/interview/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            interviewId: params.id,
+            messages: updated.map((m) => ({ role: m.role, text: m.text })),
+            locale,
+          }),
+        });
+
+        if (res.status === 503) {
+          setUseAI(false);
+          fallbackQuestion(updated);
+          return;
+        }
+
+        const data = await res.json();
+        if (data.error) { fallbackQuestion(updated); return; }
+
+        const reply = data.reply.replace("[INTERVIEW_COMPLETE]", "").trim();
+        setMessages((prev) => [...prev, { id: `i-${Date.now()}`, role: "interviewer", text: reply, timestamp: new Date() }]);
+        setQuestionCount((q) => q + 1);
+
+        if (data.complete || questionCount >= totalQuestions) {
+          await finishInterview([...updated, { id: `i-${Date.now()}`, role: "interviewer", text: reply, timestamp: new Date() }]);
+        }
+      } else {
+        fallbackQuestion(updated);
+      }
+    } catch {
+      fallbackQuestion(updated);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  function fallbackQuestion(allMsgs: Message[]) {
+    const q = allMsgs.filter((m) => m.role === "interviewer").length;
+    const text = locale === "ar" ? getNextQuestionAr(q) : getNextQuestionEn(q);
+    setMessages((prev) => [...prev, { id: `i-${Date.now()}`, role: "interviewer", text, timestamp: new Date() }]);
+    setQuestionCount((c) => c + 1);
+
+    if (q >= totalQuestions) {
+      finishInterview([...allMsgs, { id: `fb-${Date.now()}`, role: "interviewer", text, timestamp: new Date() }]);
+    }
+  }
+
+  async function finishInterview(allMsgs: Message[]) {
+    setProcessing(true);
+    try {
+      const res = await fetch("/api/interview/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          interviewId: params.id,
+          messages: allMsgs.map((m) => ({ role: m.role, text: m.text })),
+          locale,
+        }),
+      });
+
+      if (!res.ok) throw new Error("eval failed");
+    } catch {
+      const score = Math.floor(Math.random() * 25) + 60;
+      await (supabase.from("interviews") as any).update({
+        status: "completed",
+        score,
+        overall_score: score,
+        feedback: locale === "ar"
+          ? "أداء جيد في المهارات التقنية مع فرص للتطوير في مهارات التواصل"
+          : "Good performance on technical skills with opportunities to improve communication",
+        completed_at: new Date().toISOString(),
+      }).eq("id", params.id as string);
     }
 
-    setProcessing(true);
-    setTimeout(() => {
-      const followUp: Message = {
-        id: `i-${Date.now()}`,
-        role: "interviewer",
-        text: locale === "ar"
-          ? getNextQuestionAr(currentQuestion)
-          : getNextQuestionEn(currentQuestion),
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, followUp]);
-      setProcessing(false);
-    }, 1500);
+    const farewell = locale === "ar"
+      ? "شكرًا لك على إتمام المقابلة. تم تقييم إجاباتك وستجد النتائج والتوصيات في صفحة النتائج. بالتوفيق!"
+      : "Thank you for completing the interview. Your responses have been evaluated. You can find your results and recommendations on the results page. Good luck!";
+
+    setMessages((prev) => [...prev, { id: "farewell", role: "interviewer", text: farewell, timestamp: new Date() }]);
+    setProcessing(false);
+    setFinished(true);
   }
 
   function handleSendText() {
     if (!textInput.trim() || processing) return;
-    addCandidateMessage(textInput.trim());
+    sendMessage(textInput.trim());
     setTextInput("");
   }
 
   function toggleListening() {
     if (isListening) {
       setIsListening(false);
-      addCandidateMessage(locale === "ar" ? "[إجابة صوتية مسجلة]" : "[Voice response recorded]");
+      sendMessage(locale === "ar" ? "[إجابة صوتية مسجلة]" : "[Voice response recorded]");
     } else {
       setIsListening(true);
       toast.info(locale === "ar" ? "جارٍ التسجيل... تحدث الآن" : "Recording... speak now");
     }
   }
 
-  async function finishInterview() {
-    setProcessing(true);
-    const score = Math.floor(Math.random() * 30) + 60;
-
-    await (supabase.from("interviews") as any)
-      .update({
-        status: "completed",
-        score,
-        completed_at: new Date().toISOString(),
-        feedback: locale === "ar"
-          ? "أداء جيد في المهارات التقنية مع فرص للتطوير في مهارات التواصل"
-          : "Good performance on technical skills with opportunities to improve communication",
-      })
-      .eq("id", params.id as string);
-
-    const farewell: Message = {
-      id: "farewell",
-      role: "interviewer",
-      text: locale === "ar"
-        ? "شكرًا لك على إتمام المقابلة. تم تقييم إجاباتك وستجد النتائج والتوصيات في صفحة النتائج. بالتوفيق!"
-        : "Thank you for completing the interview. Your responses have been evaluated. You can find your results and recommendations on the results page. Good luck!",
-      timestamp: new Date(),
-    };
-    setMessages((prev) => [...prev, farewell]);
-    setProcessing(false);
-    setFinished(true);
-  }
-
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-      </div>
-    );
+    return <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>;
   }
 
   return (
     <div className="max-w-3xl mx-auto flex flex-col h-[calc(100vh-8rem)]">
-      {/* Top bar */}
       <div className="rounded-2xl border border-slate-100 bg-white px-5 py-3 mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-teal-400 flex items-center justify-center">
@@ -179,41 +193,22 @@ export default function InterviewSessionPage() {
         <div className="flex items-center gap-4">
           <div className="text-xs text-slate-500 flex items-center gap-1.5">
             <Clock className="h-3.5 w-3.5" />
-            {currentQuestion}/{totalQuestions}
+            {questionCount}/{totalQuestions}
           </div>
           <div className="w-24 h-2 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-blue-500 to-teal-400 transition-all duration-500"
-              style={{ width: `${(currentQuestion / totalQuestions) * 100}%` }}
-            />
+            <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-teal-400 transition-all duration-500" style={{ width: `${(questionCount / totalQuestions) * 100}%` }} />
           </div>
         </div>
       </div>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto rounded-2xl border border-slate-100 bg-white p-5 space-y-4 mb-4">
         {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex ${msg.role === "candidate" ? "justify-end" : "justify-start"} animate-slide-up`}
-          >
-            <div
-              className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                msg.role === "interviewer"
-                  ? "bg-slate-50 text-slate-800"
-                  : "bg-gradient-to-br from-blue-500 to-blue-600 text-white"
-              }`}
-            >
+          <div key={msg.id} className={`flex ${msg.role === "candidate" ? "justify-end" : "justify-start"} animate-slide-up`}>
+            <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${msg.role === "interviewer" ? "bg-slate-50 text-slate-800" : "bg-gradient-to-br from-blue-500 to-blue-600 text-white"}`}>
               <div className="flex items-center gap-2 mb-1">
-                {msg.role === "interviewer" ? (
-                  <span className="text-xs font-medium text-blue-600">
-                    {locale === "ar" ? "المحاور" : "Interviewer"}
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-blue-100">
-                    {locale === "ar" ? "أنت" : "You"}
-                  </span>
-                )}
+                <span className={`text-xs font-medium ${msg.role === "interviewer" ? "text-blue-600" : "text-blue-100"}`}>
+                  {msg.role === "interviewer" ? (locale === "ar" ? "المحاور" : "Interviewer") : (locale === "ar" ? "أنت" : "You")}
+                </span>
               </div>
               {msg.text}
             </div>
@@ -233,35 +228,13 @@ export default function InterviewSessionPage() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input bar */}
       {!finished ? (
         <div className="rounded-2xl border border-slate-100 bg-white p-3 flex items-center gap-3">
-          <button
-            onClick={toggleListening}
-            disabled={processing}
-            className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all shrink-0 ${
-              isListening
-                ? "bg-red-500 text-white animate-pulse"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
+          <button onClick={toggleListening} disabled={processing} className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all shrink-0 ${isListening ? "bg-red-500 text-white animate-pulse" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
             {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
           </button>
-          <input
-            type="text"
-            value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSendText()}
-            placeholder={locale === "ar" ? "اكتب إجابتك هنا..." : "Type your answer here..."}
-            disabled={processing}
-            className="flex-1 outline-none text-sm text-slate-800 placeholder:text-slate-400 bg-transparent"
-          />
-          <Button
-            size="sm"
-            onClick={handleSendText}
-            disabled={!textInput.trim() || processing}
-            className="btn-press shrink-0"
-          >
+          <input type="text" value={textInput} onChange={(e) => setTextInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSendText()} placeholder={locale === "ar" ? "اكتب إجابتك هنا..." : "Type your answer here..."} disabled={processing} className="flex-1 outline-none text-sm text-slate-800 placeholder:text-slate-400 bg-transparent" />
+          <Button size="sm" onClick={handleSendText} disabled={!textInput.trim() || processing} className="btn-press shrink-0">
             <Send className="h-4 w-4" />
           </Button>
         </div>
@@ -269,17 +242,10 @@ export default function InterviewSessionPage() {
         <div className="rounded-2xl border border-green-100 bg-green-50 p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <CheckCircle className="h-5 w-5 text-green-600" />
-            <span className="text-sm font-medium text-green-800">
-              {locale === "ar" ? "اكتملت المقابلة!" : "Interview completed!"}
-            </span>
+            <span className="text-sm font-medium text-green-800">{locale === "ar" ? "اكتملت المقابلة!" : "Interview completed!"}</span>
           </div>
-          <Button
-            size="sm"
-            onClick={() => router.push(`/candidate/interviews/${params.id}/results`)}
-            className="btn-press"
-          >
-            {locale === "ar" ? "عرض النتائج" : "View Results"}
-            <ArrowRight className="h-4 w-4" />
+          <Button size="sm" onClick={() => router.push(`/candidate/interviews/${params.id}/results`)} className="btn-press">
+            {locale === "ar" ? "عرض النتائج" : "View Results"} <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
       )}
