@@ -38,6 +38,7 @@ const candidateNav: NavItem[] = [
   { labelKey: "nav.cv", href: "/candidate/cv", icon: FileText },
   { labelKey: "nav.jobs", href: "/candidate/jobs", icon: Briefcase },
   { labelKey: "nav.interviews", href: "/candidate/interviews", icon: MessageSquare },
+  { labelKey: "nav.development", href: "/candidate/development", icon: BarChart3 },
   { labelKey: "nav.notifications", href: "/candidate/notifications", icon: Bell },
 ];
 
