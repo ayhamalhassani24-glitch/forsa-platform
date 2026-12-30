@@ -10,7 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function CandidateDashboard() {
   const supabase = await createServerSupabase();

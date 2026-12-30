@@ -2,7 +2,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { Users, Building2, Briefcase, MessageSquare } from "lucide-react";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
 export default async function AdminDashboard() {
   const supabase = await createServerSupabase();
