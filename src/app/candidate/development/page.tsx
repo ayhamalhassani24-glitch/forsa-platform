@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { useI18n } from "@/i18n/provider";
 import { PageTransition, StaggerContainer } from "@/components/ui/page-transition";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,12 @@ import {
   Circle,
   Clock,
   TrendingUp,
-  Sparkles,
   ExternalLink,
-  Star,
   Zap,
   GraduationCap,
   Users,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -30,24 +31,83 @@ interface Milestone {
 
 export default function DevelopmentPlanPage() {
   const { locale } = useI18n();
+  const [loading, setLoading] = useState(true);
+  const [hasCv, setHasCv] = useState(false);
+  const [hasInterview, setHasInterview] = useState(false);
+  const [weaknesses, setWeaknesses] = useState<string[]>([]);
+  const [readinessScore, setReadinessScore] = useState<number | null>(null);
 
-  const milestones: Milestone[] = locale === "ar"
-    ? [
-        { id: "1", title: "تحسين السيرة الذاتية", description: "رفع وتحسين السيرة الذاتية بالذكاء الاصطناعي", status: "completed", category: "أساسي" },
-        { id: "2", title: "إكمال مقابلة تدريبية", description: "إجراء أول مقابلة مع المحاور الذكي", status: "completed", category: "أساسي" },
-        { id: "3", title: "مهارات التواصل المهني", description: "دورة في التواصل المهني الفعال", status: "in_progress", category: "مهارات ناعمة" },
-        { id: "4", title: "المهارات التقنية المتقدمة", description: "تعميق المعرفة التقنية في مجال التخصص", status: "pending", category: "تقني" },
-        { id: "5", title: "مهارات المقابلات", description: "ورشة عمل في الاستعداد للمقابلات", status: "pending", category: "مهارات ناعمة" },
-        { id: "6", title: "مشروع تطبيقي", description: "إكمال تحدٍ تطبيقي لبناء المحفظة", status: "pending", category: "عملي" },
-      ]
-    : [
-        { id: "1", title: "Improve CV", description: "Upload and enhance your CV with AI analysis", status: "completed", category: "Essential" },
-        { id: "2", title: "Complete Practice Interview", description: "Complete your first AI interviewer session", status: "completed", category: "Essential" },
-        { id: "3", title: "Professional Communication", description: "Course on effective professional communication", status: "in_progress", category: "Soft Skills" },
-        { id: "4", title: "Advanced Technical Skills", description: "Deepen technical knowledge in your specialization", status: "pending", category: "Technical" },
-        { id: "5", title: "Interview Skills", description: "Workshop on interview preparation techniques", status: "pending", category: "Soft Skills" },
-        { id: "6", title: "Applied Project", description: "Complete an applied challenge to build your portfolio", status: "pending", category: "Practical" },
-      ];
+  const supabase = createClient();
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  async function loadData() {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { setLoading(false); return; }
+
+    const { data: cp } = await supabase
+      .from("candidate_profiles")
+      .select("cv_url, readiness_score")
+      .eq("user_id", user.id)
+      .single() as { data: { cv_url: string | null; readiness_score: number | null } | null };
+
+    setHasCv(!!cp?.cv_url);
+    setReadinessScore(cp?.readiness_score ?? null);
+
+    const { data: interviews } = await supabase
+      .from("interviews")
+      .select("status, weaknesses, overall_score")
+      .eq("candidate_id", user.id)
+      .order("created_at", { ascending: false }) as { data: { status: string; weaknesses: string[]; overall_score: number | null }[] | null };
+
+    if (interviews && interviews.length > 0) {
+      setHasInterview(true);
+      const allWeaknesses = interviews.flatMap((i) => i.weaknesses || []);
+      const unique = [...new Set(allWeaknesses)];
+      setWeaknesses(unique.slice(0, 6));
+    }
+
+    setLoading(false);
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  const baseMilestones: Milestone[] = [
+    {
+      id: "cv",
+      title: locale === "ar" ? "تحسين السيرة الذاتية" : "Improve CV",
+      description: locale === "ar" ? "رفع وتحسين السيرة الذاتية بالذكاء الاصطناعي" : "Upload and enhance your CV with AI analysis",
+      status: hasCv ? "completed" : "pending",
+      category: locale === "ar" ? "أساسي" : "Essential",
+    },
+    {
+      id: "interview",
+      title: locale === "ar" ? "إكمال مقابلة تدريبية" : "Complete Practice Interview",
+      description: locale === "ar" ? "إجراء أول مقابلة مع المحاور الذكي" : "Complete your first AI interviewer session",
+      status: hasInterview ? "completed" : "pending",
+      category: locale === "ar" ? "أساسي" : "Essential",
+    },
+  ];
+
+  const weaknessMilestones: Milestone[] = weaknesses.map((w, i) => ({
+    id: `weakness-${i}`,
+    title: w,
+    description: locale === "ar" ? "مجال تطوير مقترح من نتائج المقابلة" : "Suggested improvement area from interview results",
+    status: "pending" as const,
+    category: locale === "ar" ? "تطوير" : "Development",
+  }));
+
+  const milestones = [...baseMilestones, ...weaknessMilestones];
+  const completed = milestones.filter((m) => m.status === "completed").length;
+  const progress = milestones.length > 0 ? Math.round((completed / milestones.length) * 100) : 0;
 
   const resources = locale === "ar"
     ? [
@@ -60,9 +120,6 @@ export default function DevelopmentPlanPage() {
         { title: "Effective Communication", provider: "Learning Platform", type: "Online Course", icon: GraduationCap },
         { title: "Advanced Programming", provider: "Tech Academy", type: "Training Program", icon: Zap },
       ];
-
-  const completed = milestones.filter((m) => m.status === "completed").length;
-  const progress = Math.round((completed / milestones.length) * 100);
 
   return (
     <PageTransition className="max-w-4xl space-y-6">
@@ -99,6 +156,20 @@ export default function DevelopmentPlanPage() {
           <span>{milestones.length - completed} {locale === "ar" ? "متبقي" : "remaining"}</span>
         </div>
       </div>
+
+      {!hasInterview && (
+        <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-5 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-medium text-slate-900">
+              {locale === "ar" ? "أكمل مقابلة للحصول على خطة تطوير مخصصة" : "Complete an interview to get a personalized development plan"}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {locale === "ar" ? "ستظهر نقاط التطوير بناءً على نتائج مقابلاتك مع المحاور الذكي" : "Development areas will appear based on your AI interview results"}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Milestones */}
       <div className="rounded-2xl border border-slate-100 bg-white p-6">

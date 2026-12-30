@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { useI18n } from "@/i18n/provider";
 import { PageTransition, StaggerContainer } from "@/components/ui/page-transition";
 import {
@@ -9,18 +11,106 @@ import {
   Briefcase,
   Clock,
   Target,
-  Eye,
   CheckCircle,
+  Loader2,
 } from "lucide-react";
+
+interface PipelineData {
+  pending: number;
+  screening: number;
+  interview: number;
+  offered: number;
+  hired: number;
+  rejected: number;
+}
 
 export default function EmployerAnalyticsPage() {
   const { locale } = useI18n();
+  const [loading, setLoading] = useState(true);
+  const [totalApplications, setTotalApplications] = useState(0);
+  const [totalInterviews, setTotalInterviews] = useState(0);
+  const [totalHired, setTotalHired] = useState(0);
+  const [activeJobs, setActiveJobs] = useState(0);
+  const [pipeline, setPipeline] = useState<PipelineData>({
+    pending: 0, screening: 0, interview: 0, offered: 0, hired: 0, rejected: 0,
+  });
+
+  const supabase = createClient();
+
+  useEffect(() => {
+    loadAnalytics();
+  }, []);
+
+  async function loadAnalytics() {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { setLoading(false); return; }
+
+    const { data: company } = await supabase
+      .from("companies")
+      .select("id")
+      .eq("owner_id", user.id)
+      .single() as { data: { id: string } | null };
+
+    if (!company) { setLoading(false); return; }
+
+    const { data: jobs } = await supabase
+      .from("jobs")
+      .select("id, status")
+      .eq("company_id", company.id) as { data: { id: string; status: string }[] | null };
+
+    if (!jobs || jobs.length === 0) { setLoading(false); return; }
+
+    setActiveJobs(jobs.filter((j) => j.status === "active").length);
+    const jobIds = jobs.map((j) => j.id);
+
+    const { data: applications } = await supabase
+      .from("applications")
+      .select("status")
+      .in("job_id", jobIds) as { data: { status: string }[] | null };
+
+    const apps = applications || [];
+    setTotalApplications(apps.length);
+    setTotalHired(apps.filter((a) => a.status === "hired").length);
+
+    const p: PipelineData = { pending: 0, screening: 0, interview: 0, offered: 0, hired: 0, rejected: 0 };
+    apps.forEach((a) => {
+      if (a.status in p) p[a.status as keyof PipelineData]++;
+    });
+    setPipeline(p);
+
+    const { count: ic } = await supabase
+      .from("interviews")
+      .select("*", { count: "exact", head: true })
+      .in("job_id", jobIds);
+    setTotalInterviews(ic || 0);
+
+    setLoading(false);
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  const hireRate = totalApplications > 0 ? Math.round((totalHired / totalApplications) * 100) : 0;
 
   const stats = [
-    { label: locale === "ar" ? "إجمالي المشاهدات" : "Total Views", value: "0", icon: Eye, color: "bg-blue-50 text-blue-600" },
-    { label: locale === "ar" ? "معدل التقديم" : "Apply Rate", value: "0%", icon: Target, color: "bg-teal-50 text-teal-600" },
-    { label: locale === "ar" ? "متوسط وقت التوظيف" : "Avg. Time to Hire", value: "—", icon: Clock, color: "bg-purple-50 text-purple-600" },
-    { label: locale === "ar" ? "معدل القبول" : "Acceptance Rate", value: "0%", icon: CheckCircle, color: "bg-green-50 text-green-600" },
+    { label: locale === "ar" ? "الوظائف النشطة" : "Active Jobs", value: String(activeJobs), icon: Briefcase, color: "bg-blue-50 text-blue-600" },
+    { label: locale === "ar" ? "إجمالي الطلبات" : "Total Applications", value: String(totalApplications), icon: Users, color: "bg-teal-50 text-teal-600" },
+    { label: locale === "ar" ? "المقابلات" : "Interviews", value: String(totalInterviews), icon: Target, color: "bg-purple-50 text-purple-600" },
+    { label: locale === "ar" ? "معدل التوظيف" : "Hire Rate", value: `${hireRate}%`, icon: CheckCircle, color: "bg-green-50 text-green-600" },
+  ];
+
+  const pipelineTotal = Math.max(totalApplications, 1);
+  const pipelineBars = [
+    { label: locale === "ar" ? "معلّق" : "Pending", count: pipeline.pending, color: "bg-slate-300" },
+    { label: locale === "ar" ? "فرز" : "Screening", count: pipeline.screening, color: "bg-blue-300" },
+    { label: locale === "ar" ? "مقابلة" : "Interview", count: pipeline.interview, color: "bg-blue-400" },
+    { label: locale === "ar" ? "عرض" : "Offered", count: pipeline.offered, color: "bg-blue-500" },
+    { label: locale === "ar" ? "توظيف" : "Hired", count: pipeline.hired, color: "bg-teal-500" },
   ];
 
   return (
@@ -46,7 +136,7 @@ export default function EmployerAnalyticsPage() {
         ))}
       </StaggerContainer>
 
-      {/* Pipeline chart placeholder */}
+      {/* Pipeline chart */}
       <div className="rounded-2xl border border-slate-100 bg-white p-6">
         <div className="flex items-center gap-2 mb-4">
           <BarChart3 className="h-4 w-4 text-blue-600" />
@@ -54,25 +144,29 @@ export default function EmployerAnalyticsPage() {
             {locale === "ar" ? "مسار التوظيف" : "Hiring Pipeline"}
           </h2>
         </div>
-        <div className="flex items-end justify-between gap-3 h-48 px-4">
-          {[
-            { label: locale === "ar" ? "تقديم" : "Applied", h: "60%", color: "bg-blue-200" },
-            { label: locale === "ar" ? "فرز" : "Screened", h: "45%", color: "bg-blue-300" },
-            { label: locale === "ar" ? "مقابلة" : "Interview", h: "30%", color: "bg-blue-400" },
-            { label: locale === "ar" ? "عرض" : "Offered", h: "15%", color: "bg-blue-500" },
-            { label: locale === "ar" ? "توظيف" : "Hired", h: "10%", color: "bg-teal-500" },
-          ].map((bar) => (
-            <div key={bar.label} className="flex-1 flex flex-col items-center gap-2">
-              <div className="w-full flex items-end justify-center" style={{ height: "160px" }}>
-                <div className={`w-full max-w-[48px] rounded-t-lg ${bar.color} transition-all`} style={{ height: bar.h }} />
+        {totalApplications === 0 ? (
+          <p className="text-sm text-slate-400 text-center py-8">
+            {locale === "ar" ? "لا توجد طلبات بعد" : "No applications yet"}
+          </p>
+        ) : (
+          <div className="flex items-end justify-between gap-3 h-48 px-4">
+            {pipelineBars.map((bar) => (
+              <div key={bar.label} className="flex-1 flex flex-col items-center gap-2">
+                <div className="w-full flex items-end justify-center" style={{ height: "160px" }}>
+                  <div
+                    className={`w-full max-w-[48px] rounded-t-lg ${bar.color} transition-all`}
+                    style={{ height: `${Math.max((bar.count / pipelineTotal) * 100, bar.count > 0 ? 8 : 2)}%` }}
+                  />
+                </div>
+                <span className="text-xs text-slate-500 text-center">{bar.label}</span>
+                <span className="text-xs font-medium text-slate-700">{bar.count}</span>
               </div>
-              <span className="text-xs text-slate-500 text-center">{bar.label}</span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Top skills gap */}
+      {/* Skills gap */}
       <div className="rounded-2xl border border-slate-100 bg-white p-6">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="h-4 w-4 text-amber-500" />

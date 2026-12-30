@@ -2,12 +2,13 @@ export type UserRole = "candidate" | "employer" | "admin";
 export type ApplicationStatus =
   | "pending"
   | "screening"
-  | "interviewed"
+  | "interview"
   | "shortlisted"
+  | "offered"
   | "rejected"
   | "hired";
 export type InterviewStatus =
-  | "scheduled"
+  | "pending"
   | "in_progress"
   | "completed"
   | "cancelled";
@@ -78,6 +79,7 @@ export interface Database {
           requirements: string[];
           skills: string[];
           location: string | null;
+          salary_range: string | null;
           salary_min: number | null;
           salary_max: number | null;
           job_type: string;
@@ -97,6 +99,7 @@ export interface Database {
           requirements?: string[];
           skills?: string[];
           location?: string | null;
+          salary_range?: string | null;
           salary_min?: number | null;
           salary_max?: number | null;
           job_type: string;
@@ -180,6 +183,8 @@ export interface Database {
           questions: Record<string, unknown>[];
           responses: Record<string, unknown>[];
           ai_evaluation: Record<string, unknown> | null;
+          score: number | null;
+          feedback: string | null;
           overall_score: number | null;
           strengths: string[];
           weaknesses: string[];
@@ -198,6 +203,8 @@ export interface Database {
           questions?: Record<string, unknown>[];
           responses?: Record<string, unknown>[];
           ai_evaluation?: Record<string, unknown> | null;
+          score?: number | null;
+          feedback?: string | null;
           overall_score?: number | null;
           strengths?: string[];
           weaknesses?: string[];
