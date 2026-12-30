@@ -112,6 +112,8 @@ create table interviews (
   strengths text[] default '{}',
   weaknesses text[] default '{}',
   development_plan jsonb,
+  transcript jsonb,
+  category_scores jsonb,
   created_at timestamptz default now()
 );
 

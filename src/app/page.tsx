@@ -37,6 +37,7 @@ export default function LandingPage() {
           <div className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a href="#features" className="hover:text-blue-600 transition">{t("landing.features")}</a>
             <a href="#how-it-works" className="hover:text-blue-600 transition">{t("landing.howItWorks")}</a>
+            <Link href="/pricing" className="hover:text-blue-600 transition">{locale === "ar" ? "الأسعار" : "Pricing"}</Link>
           </div>
           <div className="flex items-center gap-3">
             <LanguageSwitcher className="text-slate-600" />
@@ -278,6 +279,7 @@ export default function LandingPage() {
             <div className="flex items-center gap-6 text-sm">
               <a href="#features" className="hover:text-white transition">{t("landing.features")}</a>
               <a href="#how-it-works" className="hover:text-white transition">{t("landing.howItWorks")}</a>
+              <Link href="/pricing" className="hover:text-white transition">{locale === "ar" ? "الأسعار" : "Pricing"}</Link>
               <Link href="/auth/login" className="hover:text-white transition">{t("common.login")}</Link>
               <Link href="/auth/register" className="hover:text-white transition">{t("common.register")}</Link>
             </div>

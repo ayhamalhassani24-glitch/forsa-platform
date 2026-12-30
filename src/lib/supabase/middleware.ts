@@ -31,9 +31,9 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
-  const publicPaths = ["/", "/auth/login", "/auth/register", "/auth/callback"];
+  const publicPaths = ["/", "/auth/login", "/auth/register", "/auth/callback", "/pricing"];
   const isPublic = publicPaths.some(
-    (p) => path === p || path.startsWith("/api/auth")
+    (p) => path === p || path.startsWith("/api/auth") || path === "/api/health"
   );
 
   if (!user && !isPublic) {
